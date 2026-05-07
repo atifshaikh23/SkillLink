@@ -1,15 +1,23 @@
-# Step 1: Use the official Tomcat 10 image with JDK 17
-FROM tomcat:10.1-jdk17
+# Stage 1: Build
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /app
+COPY src/ src/
+# Compile Java sources against the Servlet API and MySQL connector
+RUN mkdir -p build/classes && \
+    javac -d build/classes \
+      -cp "src/main/webapp/WEB-INF/lib/*" \
+      --add-modules java.sql \
+      -source 21 -target 21 \
+      src/main/java/com/skilllink/*.java
 
-# Step 2: Remove the default Tomcat webapps (ROOT, examples, etc.)
+# Stage 2: Package and Run with Tomcat
+FROM tomcat:10.1-jdk21-temurin
+# Remove default webapps
 RUN rm -rf /usr/local/tomcat/webapps/*
-
-# Step 3: Copy your project files into the Tomcat ROOT directory
-# This moves your JSPs, CSS, and WEB-INF/lib into the server
-COPY ./src/main/webapp /usr/local/tomcat/webapps/ROOT/
-
-# Step 4: Inform Railway that the app runs on port 8080
+# Create the WAR structure
+COPY --from=build /app/build/classes/ /usr/local/tomcat/webapps/ROOT/WEB-INF/classes/
+COPY src/main/webapp/ /usr/local/tomcat/webapps/ROOT/
+# Expose the port Railway provides
+ENV PORT=8080
 EXPOSE 8080
-
-# Step 5: Start the Tomcat server
 CMD ["catalina.sh", "run"]
